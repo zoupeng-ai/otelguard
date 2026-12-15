@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OTelGuard — Zero-Upload OpenTelemetry Collector Pipeline, OOM &amp; Cost Auditor</title>
+  <style>
+    :root {
+      --bg: #0b0f1c;
+      --bg-elev: #12182b;
+      --bg-card: #19213a;
+      --border: #2a375c;
+      --text: #eef2ff;
+      --muted: #98a8cc;
+      --accent: #8b5cf6;
+      --accent-2: #6366f1;
+      --blue: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --high: #fb923c;
+      --crit: #ef4444;
+      --code-bg: #070a14;
+      --shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+    }
+    [data-theme="light"] {
+      --bg: #f5f7fc;
+      --bg-elev: #ffffff;
+      --bg-card: #ffffff;
+      --border: #d7e0ef;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #7c3aed;
+      --accent-2: #4f46e5;
+      --blue: #0284c7;
+      --ok: #15803d;
+      --warn: #b45309;
+      --high: #c2410c;
+      --crit: #dc2626;
+      --code-bg: #f1f5f9;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 1280px; margin: 0 auto; padding: 20px 18px 42px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+      padding: 16px 20px; border-radius: 14px; background: var(--bg-elev);
+      border: 1px solid var(--border); box-shadow: var(--shadow); margin-bottom: 18px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .logo {
+      width: 42px; height: 42px; border-radius: 11px;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 15px;
+    }
+    h1 { margin: 0; font-size: 20px; letter-spacing: -0.02em; }
+    .subtitle { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pill {
+      font-size: 12px; padding: 5px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--bg-card); color: var(--ok); font-weight: 600;
+    }
+    button, select, input {
+      font: inherit; color: var(--text); background: var(--bg-card);
+      border: 1px solid var(--border); border-radius: 8px; padding: 7px 11px;
+    }
+    button { cursor: pointer; font-weight: 600; font-size: 13px; transition: border-color 0.15s, transform 0.1s; }
+    button:hover { border-color: var(--accent); }
+    button:active { transform: translateY(1px); }
+    button.primary { background: var(--accent); color: #fff; border-color: transparent; }
+    .hw-bar {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px;
+      padding: 14px 16px; border-radius: 12px; background: var(--bg-elev);
+      border: 1px solid var(--border); margin-bottom: 16px;
+    }
+    .hw-bar label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    .hw-bar select, .hw-bar input { width: 100%; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--bg-elev); border: 1px solid var(--border);
+      border-radius: 14px; padding: 16px; box-shadow: var(--shadow);
+    }
+    .card h2 {
+      margin: 0 0 12px; font-size: 15px; display: flex; flex-wrap: wrap;
+      align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .presets button { font-size: 12px; padding: 5px 9px; }
+    textarea {
+      width: 100%; min-height: 360px; resize: vertical; padding: 12px; border-radius: 10px;
+      background: var(--code-bg); color: var(--text); border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px; line-height: 1.5;
+    }
+    .action-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+    .score-panel {
+      display: flex; align-items: center; gap: 16px; padding: 14px; border-radius: 12px;
+      background: var(--bg-card); border: 1px solid var(--border); margin-bottom: 12px;
+    }
+    .grade-badge {
+      width: 64px; height: 64px; border-radius: 14px; display: grid; place-items: center;
+      font-size: 26px; font-weight: 900; color: #fff; flex-shrink: 0;
+    }
+    .grade-Aplus, .grade-A { background: linear-gradient(135deg, #16a34a, #22c55e); }
+    .grade-B { background: linear-gradient(135deg, #0284c7, #38bdf8); }
+    .grade-C, .grade-D { background: linear-gradient(135deg, #d97706, #f59e0b); }
+    .grade-F { background: linear-gradient(135deg, #b91c1c, #ef4444); }
+    .svg-box {
+      padding: 12px; border-radius: 12px; background: var(--bg-card);
+      border: 1px solid var(--border); margin-bottom: 12px;
+    }
+    .chip { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; margin-right: 6px; display: inline-block; }
+    .chip-critical { background: rgba(239, 68, 68, 0.16); color: var(--crit); }
+    .chip-high { background: rgba(251, 146, 60, 0.16); color: var(--high); }
+    .chip-medium { background: rgba(245, 158, 11, 0.16); color: var(--warn); }
+    .chip-ok { background: rgba(34, 197, 94, 0.16); color: var(--ok); }
+    .findings-list { display: flex; flex-direction: column; gap: 9px; max-height: 360px; overflow-y: auto; }
+    .finding {
+      padding: 11px 12px; border-radius: 10px; background: var(--bg-card);
+      border: 1px solid var(--border); border-left: 4px solid var(--accent);
+    }
+    .finding.sev-critical { border-left-color: var(--crit); }
+    .finding.sev-high { border-left-color: var(--high); }
+    .finding.sev-medium { border-left-color: var(--warn); }
+    .finding.sev-ok { border-left-color: var(--ok); }
+    .finding-msg { font-size: 13px; margin: 5px 0; }
+    .finding-fix { font-size: 12px; color: var(--muted); background: var(--code-bg); padding: 6px 8px; border-radius: 6px; font-family: monospace; }
+    pre.code-out {
+      margin: 0; padding: 13px; border-radius: 10px; background: var(--code-bg);
+      border: 1px solid var(--border); overflow-x: auto; font-size: 12.5px; line-height: 1.5;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .toast { font-size: 12px; color: var(--ok); font-weight: 600; }
+    footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo">OT</div>
+        <div>
+          <h1>OTelGuard</h1>
+          <p class="subtitle" id="subtitleText">Zero-Upload OpenTelemetry Collector Pipeline Topology, Memory OOM, PII Redaction &amp; Cost Auditor</p>
+        </div>
+      </div>
+      <div class="controls">
+        <span class="pill" id="privacyPill">100% Offline · Pipeline Topology &amp; FinOps</span>
+        <button id="langBtn" type="button">中文 / EN</button>
+        <button id="themeBtn" type="button">Light Mode</button>
+      </div>
+    </header>
+
+    <div class="hw-bar">
+      <div>
+        <label for="ramSelect" id="lblRam">Container RAM Limit (MiB)</label>
+        <select id="ramSelect">
+          <option value="512">512 MiB (Edge / Sidecar)</option>
+          <option value="1024">1024 MiB (1 GiB DaemonSet)</option>
+          <option value="2048" selected>2048 MiB (2 GiB Production Gateway)</option>
+          <option value="4096">4096 MiB (4 GiB High-Throughput)</option>
+        </select>
+      </div>
+      <div>
+        <label for="envSelect" id="lblEnv">Environment</label>
+        <select id="envSelect">
+          <option value="prod" selected>Production (prod)</option>
+          <option value="staging">Staging (staging)</option>
+        </select>
+      </div>
+      <div>
+        <label for="sampSelect" id="lblSamp">Baseline Tail Sampling (%)</label>
+        <select id="sampSelect">
+          <option value="5">5% (Aggressive Cost Control)</option>
+          <option value="10" selected>10% (Balanced + 100% Errors/Slow)</option>
+          <option value="25">25% (High Visibility)</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid">
+      <section class="card">
+        <h2>
+          <span id="inputHeading">otel-collector-config.yaml Input</span>
+          <span id="pipeBadge" style="font-size:12px;color:var(--muted);font-weight:500;"></span>
+        </h2>
+        <div class="presets" id="presetsBar"></div>
+        <textarea id="otelInput" spellcheck="false" aria-label="OpenTelemetry Collector YAML"></textarea>
+        <div class="action-bar">
+          <button class="primary" id="auditBtn" type="button">Run 18 OTelGuard Rules</button>
+          <button id="copyMdBtn" type="button">Copy Markdown Report</button>
+          <button id="copyJsonBtn" type="button">Copy JSON</button>
+          <span class="toast" id="toast"></span>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 id="auditHeading">Reliability Score, Pipeline Topology &amp; Memory Budget</h2>
+        <div class="score-panel">
+          <div class="grade-badge grade-F" id="gradeBadge">F</div>
+          <div style="flex:1;min-width:0;">
+            <div id="scoreText" style="font-weight:800;font-size:15px;">Score: 0 / 100</div>
+            <div id="countsRow" style="margin-top:6px;"></div>
+          </div>
+        </div>
+        <div class="svg-box" id="svgOtelChart"></div>
+        <div class="findings-list" id="findingsList"></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>
+        <span id="tuneHeading">Container-Aware Grade A+ Hardened OTel Collector Generator</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button id="copyTuneBtn" type="button">Copy Hardened YAML</button>
+          <button id="loadTuneBtn" type="button">Audit This Config</button>
+        </div>
+      </h2>
+      <pre class="code-out" id="tuneOutput"></pre>
+    </section>
+
+    <footer id="footerText">
+      OTelGuard v1.0.0 (MIT) · Deterministic OpenTelemetry Collector Pipeline, OOM &amp; Telemetry FinOps Auditor · Zero external CDNs · Zero telemetry
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype']);
+      const SEV_RANK = { critical: 4, high: 3, medium: 2, info: 1 };
+      const SEV_WEIGHT = { critical: 24, high: 12, medium: 6, info: 1 };
+      const hasOwn = (o, k) => Boolean(o && typeof o === 'object' && Object.prototype.hasOwnProperty.call(o, k));
+      const cType = (n) => String(n || '').split('/')[0].trim().toLowerCase();
+      const isLo = (ep) => /^(?:https?:\/\/)?(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(?:\/.*)?$/i.test(String(ep || '').trim());
+      const isPub = (ep) => /^(?:https?:\/\/)?(?:0\.0\.0\.0|\[::\]|\*)?(?::\d+)(?:\/.*)?$/i.test(String(ep || '').trim()) && !isLo(ep);
+      const isEnv = (v) => /\$\{(?:env:)?[A-Za-z_][A-Za-z0-9_]*\}|\$[A-Za-z_][A-Za-z0-9_]*/.test(String(v || ''));
+      const SENS_HDR = /^(?:authorization|dd-api-key|x-honeycomb-team|api[-_]?key|x-api-key|x-auth-token|x-sf-token|token|secret)$/i;
+
+      function safeObj(ln) { const o = Object.create(null); Object.defineProperty(o, '__line', { value: ln || 1, enumerable: false, writable: true }); return o; }
+      function stripCmt(l) { let s = false, d = false; for (let i = 0; i < l.length; i++) { const c = l[i]; if (c === "'" && !d) s = !s; else if (c === '"' && !s && l[i - 1] !== '\\') d = !d; else if (c === '#' && !s && !d && (i === 0 || /\s/.test(l[i - 1]))) return l.slice(0, i); } return l; }
+      function findColon(t) { let s = false, d = false, dep = 0; for (let i = 0; i < t.length; i++) { const c = t[i]; if (c === "'" && !d) s = !s; else if (c === '"' && !s && t[i - 1] !== '\\') d = !d; else if (!s && !d) { if (c === '[' || c === '{') dep++; else if (c === ']' || c === '}') dep--; else if (c === ':' && dep === 0 && (t[i + 1] === undefined || /\s/.test(t[i + 1]))) return i; } } return -1; }
+      function splitTop(str) { const res = []; let cur = '', dep = 0, s = false, d = false; for (let i = 0; i < str.length; i++) { const c = str[i]; if (c === "'" && !d) s = !s; else if (c === '"' && !s && str[i - 1] !== '\\') d = !d; else if (!s && !d) { if (c === '[' || c === '{') dep++; else if (c === ']' || c === '}') dep--; else if (c === ',' && dep === 0) { res.push(cur); cur = ''; continue; } } cur += c; } if (cur.trim()) res.push(cur); return res; }
+      function parseScalar(raw, ln) {
+        const s = String(raw == null ? '' : raw).trim();
+        if (!s) return '';
+        if ((s[0] === "'" && s[s.length - 1] === "'") || (s[0] === '"' && s[s.length - 1] === '"')) { const inn = s.slice(1, -1); return s[0] === '"' ? inn.replace(/\\"/g, '"').replace(/\\\\/g, '\\') : inn.replace(/''/g, "'"); }
+        if (/^true$/i.test(s)) return true; if (/^false$/i.test(s)) return false; if (s === 'null' || s === '~') return null;
+        if (/^[+-]?\d+(?:\.\d+)?$/.test(s)) return Number(s);
+        if (s[0] === '[' && s[s.length - 1] === ']') { const inn = s.slice(1, -1).trim(); return inn ? splitTop(inn).map((x) => parseScalar(x, ln)) : []; }
+        if (s[0] === '{' && s[s.length - 1] === '}') { const o = safeObj(ln), inn = s.slice(1, -1).trim(); if (inn) for (const pair of splitTop(inn)) { const ci = findColon(pair); if (ci > 0) { const k = String(parseScalar(pair.slice(0, ci), ln)); if (!FORBIDDEN.has(k)) o[k] = parseScalar(pair.slice(ci + 1), ln); } } return o; }
+        return s;
+      }
+
+      function parseYaml(raw) {
+        const lines = String(raw || '').replace(/\r\n/g, '\n').split('\n'), entries = [];
+        for (let i = 0; i < lines.length; i++) { if (/^---\s*(#.*)?$/.test(lines[i])) continue; const st = stripCmt(lines[i]); if (!st.trim()) continue; entries.push({ lineNo: i + 1, indent: st.match(/^ */)[0].length, text: st.trim(), raw: lines[i] }); }
+        let idx = 0;
+        function parseBlk(minI) { if (idx >= entries.length || entries[idx].indent < minI) return null; return (entries[idx].text === '-' || entries[idx].text.startsWith('- ')) ? parseSeq(entries[idx].indent) : parseMap(entries[idx].indent); }
+        function parseSeq(sInd) {
+          const arr = [];
+          while (idx < entries.length && entries[idx].indent === sInd && (entries[idx].text === '-' || entries[idx].text.startsWith('- '))) {
+            const cur = entries[idx++], rest = cur.text.slice(1).trim();
+            if (!rest) { arr.push(parseBlk(sInd + 1)); continue; }
+            const ci = findColon(rest);
+            if (ci > 0) { const o = safeObj(cur.lineNo), k = String(parseScalar(rest.slice(0, ci), cur.lineNo)), vs = rest.slice(ci + 1).trim(); if (!FORBIDDEN.has(k)) o[k] = vs ? parseScalar(vs, cur.lineNo) : parseBlk(sInd + 2); if (idx < entries.length && entries[idx].indent > sInd && !(entries[idx].text === '-' || entries[idx].text.startsWith('- '))) parseMapInto(o, entries[idx].indent); arr.push(o); }
+            else arr.push(parseScalar(rest, cur.lineNo));
+          }
+          return arr;
+        }
+        function parseMap(mInd) { const o = safeObj(entries[idx] ? entries[idx].lineNo : 1); parseMapInto(o, mInd); return o; }
+        function parseMapInto(o, mInd) {
+          while (idx < entries.length && entries[idx].indent === mInd && !(entries[idx].text === '-' || entries[idx].text.startsWith('- '))) {
+            const cur = entries[idx++], ci = findColon(cur.text); if (ci <= 0) continue;
+            const k = String(parseScalar(cur.text.slice(0, ci), cur.lineNo)), vs = cur.text.slice(ci + 1).trim();
+            let val;
+            if (!vs) { if (idx < entries.length && entries[idx].indent === mInd && (entries[idx].text === '-' || entries[idx].text.startsWith('- '))) val = parseSeq(mInd); else if (idx < entries.length && entries[idx].indent > mInd) val = parseBlk(mInd + 1); else val = safeObj(cur.lineNo); }
+            else val = parseScalar(vs, cur.lineNo);
+            if (!FORBIDDEN.has(k)) o[k] = val;
+          }
+        }
+        const cfg = entries.length ? parseBlk(entries[0].indent) : safeObj(1);
+        return { cfg, receivers: cfg.receivers || safeObj(1), processors: cfg.processors || safeObj(1), exporters: cfg.exporters || safeObj(1), extensions: cfg.extensions || safeObj(1), service: cfg.service || safeObj(1) };
+      }
+
+      function genTuned(opts) {
+        const ramMB = Math.max(256, Math.round(Number(opts.ramMB) || 2048));
+        const env = opts.env === 'staging' ? 'staging' : 'prod';
+        const samp = Math.min(100, Math.max(1, Number(opts.samplingPct) || 10));
+        const lim = Math.max(192, Math.round(ramMB * 0.75)), spike = Math.max(32, Math.round(lim * 0.20));
+        const q = Math.min(10000, Math.max(1000, Math.round((ramMB / 2048) * 5000)));
+        const bs = ramMB >= 2048 ? 4096 : 2048, bms = bs * 2;
+        return [
+          '# OTelGuard Hardened OpenTelemetry Collector (' + ramMB + ' MiB · ' + env.toUpperCase() + ' · Sampling ' + samp + '%)',
+          'extensions:',
+          '  health_check:',
+          '    endpoint: "127.0.0.1:13133"',
+          '  bearertokenauth/server:',
+          '    token: "${env:OTLP_INGEST_TOKEN}"',
+          '',
+          'receivers:',
+          '  otlp:',
+          '    protocols:',
+          '      grpc:',
+          '        endpoint: "127.0.0.1:4317"',
+          '        auth:',
+          '          authenticator: bearertokenauth/server',
+          '        tls:',
+          '          cert_file: "/etc/otel/tls/server.crt"',
+          '          key_file: "/etc/otel/tls/server.key"',
+          '      http:',
+          '        endpoint: "127.0.0.1:4318"',
+          '        auth:',
+          '          authenticator: bearertokenauth/server',
+          '        tls:',
+          '          cert_file: "/etc/otel/tls/server.crt"',
+          '          key_file: "/etc/otel/tls/server.key"',
+          '        cors:',
+          '          allowed_origins: ["https://app.' + env + '.internal"]',
+          '',
+          'processors:',
+          '  memory_limiter:',
+          '    check_interval: 1s',
+          '    limit_mib: ' + lim,
+          '    spike_limit_mib: ' + spike,
+          '  resourcedetection:',
+          '    detectors: [env, system]',
+          '  redaction:',
+          '    allow_all_keys: false',
+          '    blocked_values: ["(?i)authorization", "(?i)cookie", "(?i)password"]',
+          '  tail_sampling:',
+          '    decision_wait: 10s',
+          '    num_traces: 50000',
+          '    policies:',
+          '      - name: errors-policy',
+          '        type: status_code',
+          '      - name: baseline-sample',
+          '        type: probabilistic',
+          '        probabilistic:',
+          '          sampling_percentage: ' + samp,
+          '  batch:',
+          '    send_batch_size: ' + bs,
+          '    send_batch_max_size: ' + bms,
+          '    timeout: 5s',
+          '',
+          'exporters:',
+          '  otlp/backend:',
+          '    endpoint: "otel-gateway.' + env + '.internal:4317"',
+          '    compression: zstd',
+          '    tls:',
+          '      insecure: false',
+          '      insecure_skip_verify: false',
+          '    headers:',
+          '      Authorization: "Bearer ${env:OTLP_API_KEY}"',
+          '    sending_queue:',
+          '      enabled: true',
+          '      queue_size: ' + q,
+          '    retry_on_failure:',
+          '      enabled: true',
+          '',
+          'service:',
+          '  extensions: [health_check, bearertokenauth/server]',
+          '  telemetry:',
+          '    logs:',
+          '      level: ' + (env === 'staging' ? 'info' : 'warn'),
+          '      encoding: json',
+          '    metrics:',
+          '      level: detailed',
+          '      address: "127.0.0.1:8888"',
+          '  pipelines:',
+          '    traces:',
+          '      receivers: [otlp]',
+          '      processors: [memory_limiter, resourcedetection, redaction, tail_sampling, batch]',
+          '      exporters: [otlp/backend]',
+          '    metrics:',
+          '      receivers: [otlp]',
+          '      processors: [memory_limiter, resourcedetection, batch]',
+          '      exporters: [otlp/backend]',
+          '    logs:',
+          '      receivers: [otlp]',
+          '      processors: [memory_limiter, resourcedetection, redaction, batch]',
+          '      exporters: [otlp/backend]',
+        ].join('\n');
+      }
+
+      function walk(n, fn, p) { if (!n || typeof n !== 'object') return; if (Array.isArray(n)) { for (let i = 0; i < n.length; i++) walk(n[i], fn, p.concat('[' + i + ']')); return; } fn(n, p); for (const k of Object.keys(n)) walk(n[k], fn, p.concat(k)); }
+
+      function audit(raw, ramMB) {
+        const p = parseYaml(raw), { receivers, processors, exporters, extensions, service } = p;
+        const findings = [], push = (f) => findings.push(f);
+        const pipes = service.pipelines || {}, pNames = Object.keys(pipes);
+        const sExt = Array.isArray(service.extensions) ? service.extensions.map(String) : [];
+        const usedR = new Set(), usedP = new Set(), usedE = new Set(), usedX = new Set(sExt);
+        walk(p.cfg, (o) => { if (o.auth && typeof o.auth.authenticator === 'string') usedX.add(o.auth.authenticator); }, []);
+        walk(p.cfg, (o, path) => {
+          if (o.headers && typeof o.headers === 'object' && !Array.isArray(o.headers)) {
+            for (const hk of Object.keys(o.headers)) if (SENS_HDR.test(hk) && String(o.headers[hk] || '').trim() && !isEnv(o.headers[hk])) push({ id: 'OTEL005', severity: 'critical', line: o.__line || 1, target: path.join('.') + '.headers.' + hk, message: 'Hardcoded plaintext API key `' + hk + '`.', fix: 'Use `${env:OTLP_API_KEY}`.' });
+          }
+          if (typeof o.token === 'string' && o.token.trim() && !isEnv(o.token)) push({ id: 'OTEL005', severity: 'critical', line: o.__line || 1, target: path.join('.') + '.token', message: 'Hardcoded plaintext `token`.', fix: 'Use `${env:OTLP_INGEST_TOKEN}`.' });
+        }, []);
+
+        for (const rN of Object.keys(receivers)) {
+          if (cType(rN) === 'otlp') {
+            const protos = (receivers[rN] || {}).protocols || {};
+            for (const pr of ['grpc', 'http']) {
+              if (!hasOwn(protos, pr)) continue;
+              const pc = protos[pr] || {}, ep = pc.endpoint || (pr === 'grpc' ? '0.0.0.0:4317' : '0.0.0.0:4318');
+              const hasTls = Boolean(pc.tls && Object.keys(pc.tls).length && pc.tls.insecure !== true), hasAuth = Boolean(pc.auth && pc.auth.authenticator);
+              if (isPub(ep) && (!hasTls || !hasAuth)) push({ id: 'OTEL003', severity: 'critical', line: pc.__line || 1, target: rN + '.' + pr + ' (' + ep + ')', message: 'Public OTLP endpoint `' + ep + '` missing TLS/auth.', fix: 'Bind `127.0.0.1`, enable TLS and auth.' });
+              if (pr === 'http' && pc.cors && Array.isArray(pc.cors.allowed_origins) && pc.cors.allowed_origins.includes('*')) push({ id: 'OTEL016', severity: 'high', line: pc.__line || 1, target: rN + '.http.cors', message: 'Wildcard CORS `allowed_origins: ["*"]`.', fix: 'Restrict to explicit origins.' });
+            }
+          }
+        }
+
+        let hasHc = false;
+        for (const x of sExt) { if (!hasOwn(extensions, x)) push({ id: 'OTEL010', severity: 'critical', line: service.__line || 1, target: 'service.extensions -> ' + x, message: 'Broken extension reference `' + x + '`.', fix: 'Declare under `extensions:`.' }); if (cType(x) === 'health_check') hasHc = true; }
+        if (pNames.length && !hasHc) push({ id: 'OTEL011', severity: 'high', line: service.__line || 1, target: 'health_check', message: 'Missing `health_check` probe extension.', fix: 'Add `health_check` to `extensions` & `service.extensions`.' });
+        for (const x of Object.keys(extensions)) {
+          const t = cType(x);
+          if (t === 'pprof' || t === 'zpages') { const ep = (extensions[x] || {}).endpoint || 'localhost:1777'; if (isPub(ep)) push({ id: 'OTEL011', severity: 'critical', line: (extensions[x] || {}).__line || 1, target: 'extensions.' + x, message: 'Public diagnostic `' + x + '` exposes heap/stack!', fix: 'Bind to `127.0.0.1`.' }); }
+        }
+
+        const topoPipes = [];
+        for (const pn of pNames) {
+          const pc = pipes[pn] || {}, sig = cType(pn), ln = pc.__line || 1;
+          const rs = Array.isArray(pc.receivers) ? pc.receivers.map(String) : [];
+          const ps = Array.isArray(pc.processors) ? pc.processors.map(String) : [];
+          const es = Array.isArray(pc.exporters) ? pc.exporters.map(String) : [];
+          topoPipes.push({ name: pn, signal: sig, receivers: rs, processors: ps, exporters: es });
+          if (!rs.length || !es.length) push({ id: 'OTEL018', severity: 'high', line: ln, target: pn, message: 'Empty/incomplete pipeline `' + pn + '`.', fix: 'Wire receivers and exporters.' });
+          for (const r of rs) { usedR.add(r); if (!hasOwn(receivers, r)) push({ id: 'OTEL010', severity: 'critical', line: ln, target: pn + ' -> ' + r, message: 'Broken receiver ref `' + r + '`.', fix: 'Declare receiver.' }); }
+          for (const pr of ps) { usedP.add(pr); if (!hasOwn(processors, pr)) push({ id: 'OTEL010', severity: 'critical', line: ln, target: pn + ' -> ' + pr, message: 'Broken processor ref `' + pr + '`.', fix: 'Declare processor.' }); }
+          for (const ex of es) { usedE.add(ex); if (!hasOwn(exporters, ex)) push({ id: 'OTEL010', severity: 'critical', line: ln, target: pn + ' -> ' + ex, message: 'Broken exporter ref `' + ex + '`.', fix: 'Declare exporter.' }); }
+
+          const pts = ps.map(cType), mi = pts.indexOf('memory_limiter'), bi = pts.indexOf('batch');
+          if (mi !== 0) push({ id: 'OTEL001', severity: 'critical', line: ln, target: pn + '.processors', message: mi === -1 ? 'Missing `memory_limiter`!' : '`memory_limiter` is not first (pos ' + mi + ').', fix: 'Put `memory_limiter` at index 0.' });
+          if (bi === -1) push({ id: 'OTEL002', severity: 'high', line: ln, target: pn + '.processors', message: 'Missing `batch` processor.', fix: 'Append `batch` at end.' });
+          else { const badAfter = ps.slice(bi + 1).filter((x) => ['tail_sampling', 'probabilistic_sampler', 'redaction', 'attributes', 'transform', 'resourcedetection', 'k8sattributes'].includes(cType(x))); if (badAfter.length) push({ id: 'OTEL018', severity: 'high', line: ln, target: pn + ': batch before ' + badAfter.join(','), message: '`batch` placed BEFORE `' + badAfter.join(', ') + '`!', fix: 'Put `batch` last.' }); }
+          if ((sig === 'traces' || sig === 'logs') && !pts.some((t) => t === 'redaction' || t === 'attributes' || t === 'transform')) push({ id: 'OTEL006', severity: 'high', line: ln, target: pn, message: 'Missing PII redaction processor on `' + pn + '`.', fix: 'Add `redaction` before `batch`.' });
+          if (sig === 'traces' && !pts.some((t) => t === 'tail_sampling' || t === 'probabilistic_sampler')) push({ id: 'OTEL008', severity: 'high', line: ln, target: pn, message: '100% unsampled traces — billing bomb!', fix: 'Add `tail_sampling` before `batch`.' });
+          if (!pts.some((t) => t === 'resourcedetection' || t === 'k8sattributes')) push({ id: 'OTEL012', severity: 'medium', line: ln, target: pn, message: 'Missing `resourcedetection`/`k8sattributes`.', fix: 'Add after `memory_limiter`.' });
+        }
+
+        for (const r of Object.keys(receivers)) if (!usedR.has(r)) push({ id: 'OTEL010', severity: 'medium', line: 1, target: 'receivers.' + r, message: 'Orphaned receiver `' + r + '`.', fix: 'Wire or remove.' });
+        for (const pr of Object.keys(processors)) if (!usedP.has(pr)) push({ id: 'OTEL010', severity: 'medium', line: 1, target: 'processors.' + pr, message: 'Orphaned processor `' + pr + '`.', fix: 'Wire or remove.' });
+        for (const ex of Object.keys(exporters)) if (!usedE.has(ex)) push({ id: 'OTEL010', severity: 'medium', line: 1, target: 'exporters.' + ex, message: 'Orphaned exporter `' + ex + '`.', fix: 'Wire or remove.' });
+        for (const x of Object.keys(extensions)) if (!usedX.has(x)) push({ id: 'OTEL010', severity: 'medium', line: 1, target: 'extensions.' + x, message: 'Orphaned extension `' + x + '`.', fix: 'Wire or remove.' });
+
+        const maxAllowed = Number((ramMB * 0.85).toFixed(1));
+        let mem = { ramMB, limitMib: 0, spikeMib: 0, maxAllowed, pct: 0 };
+        for (const prN of Object.keys(processors)) {
+          const t = cType(prN), pc = processors[prN] || {};
+          if (t === 'memory_limiter') {
+            const lim = Number(pc.limit_mib || 0), sp = Number(pc.spike_limit_mib || 0);
+            mem = { ramMB, limitMib: lim, spikeMib: sp, maxAllowed, pct: lim ? Number(((lim / ramMB) * 100).toFixed(1)) : 0 };
+            if (!lim || lim > maxAllowed) push({ id: 'OTEL013', severity: 'critical', line: pc.__line || 1, target: prN + '.limit_mib=' + lim, message: 'OOMKilled risk: `limit_mib` (' + lim + ' MiB) unset or > 85% RAM (' + maxAllowed + ' MiB)!', fix: 'Set `limit_mib: ' + Math.round(ramMB * 0.75) + '`.' });
+            else if (!sp || sp < lim * 0.1 || sp > lim * 0.4 || lim + sp > ramMB) push({ id: 'OTEL013', severity: 'high', line: pc.__line || 1, target: prN + '.spike_limit_mib=' + sp, message: 'Imbalanced `spike_limit_mib`.', fix: 'Set ~20% of `limit_mib`.' });
+          }
+          if (t === 'batch' && !(Number(pc.send_batch_max_size || 0) > 0)) push({ id: 'OTEL014', severity: 'medium', line: pc.__line || 1, target: prN, message: '`batch` missing `send_batch_max_size` (4MB gRPC drop risk).', fix: 'Set `send_batch_max_size: 8192`.' });
+        }
+
+        for (const exN of Object.keys(exporters)) {
+          const t = cType(exN), ec = exporters[exN] || {};
+          if (t === 'debug' || t === 'logging') { if (String(ec.verbosity || '').toLowerCase() === 'detailed' && usedE.has(exN)) push({ id: 'OTEL009', severity: 'high', line: ec.__line || 1, target: exN, message: 'Detailed debug/logging exporter in production!', fix: 'Remove or set `verbosity: basic`.' }); continue; }
+          if (ec.tls && (ec.tls.insecure === true || ec.tls.insecure_skip_verify === true)) push({ id: 'OTEL004', severity: 'critical', line: ec.__line || 1, target: exN + '.tls', message: 'Exporter disables TLS or skips cert verification.', fix: 'Set `insecure: false` and `insecure_skip_verify: false`.' });
+          const sq = ec.sending_queue, rof = ec.retry_on_failure;
+          if (!sq || sq.enabled === false) push({ id: 'OTEL007', severity: 'high', line: ec.__line || 1, target: exN + '.sending_queue', message: 'Missing `sending_queue`.', fix: 'Enable `sending_queue`.' });
+          else if (sq.queue_size > 20000) push({ id: 'OTEL007', severity: 'high', line: ec.__line || 1, target: exN + '.queue_size', message: 'Oversized `queue_size > 20000` (OOM risk).', fix: 'Cap <= 10000.' });
+          if (!rof || rof.enabled === false) push({ id: 'OTEL007', severity: 'high', line: ec.__line || 1, target: exN + '.retry_on_failure', message: 'Missing `retry_on_failure`.', fix: 'Enable `retry_on_failure`.' });
+          const cmp = String(ec.compression || '').toLowerCase();
+          if (!cmp || cmp === 'none') push({ id: 'OTEL015', severity: 'medium', line: ec.__line || 1, target: exN + '.compression', message: 'Compression disabled/omitted (4–5x egress bill).', fix: 'Set `compression: zstd`.' });
+        }
+
+        const tel = service.telemetry;
+        if (pNames.length) {
+          const tm = tel && tel.metrics, tl = tel && tel.logs;
+          if ((tm && tm.address && isPub(tm.address)) || !tl || !tl.level || String(tl.encoding || '').toLowerCase() !== 'json') push({ id: 'OTEL017', severity: 'medium', line: service.__line || 1, target: 'service.telemetry', message: 'Self-telemetry metrics public or missing structured JSON logs.', fix: 'Bind metrics to `127.0.0.1:8888` and set `logs: { level: warn, encoding: json }`.' });
+        }
+
+        findings.sort((a, b) => (SEV_RANK[b.severity] - SEV_RANK[a.severity]) || a.id.localeCompare(b.id));
+        let score = 100, critical = 0, high = 0, medium = 0;
+        for (const f of findings) { score -= SEV_WEIGHT[f.severity] || 0; if (f.severity === 'critical') critical++; else if (f.severity === 'high') high++; else medium++; }
+        score = Math.max(0, Math.min(100, score));
+        const grade = score >= 95 && !critical && !high ? 'A+' : score >= 85 && !critical ? 'A' : score >= 75 && !critical ? 'B' : score >= 60 && critical <= 1 ? 'C' : score >= 40 && critical <= 1 ? 'D' : 'F';
+        return { score, grade, counts: { critical, high, medium }, mem, topoPipes, findings };
+      }
+
+      const PRESETS = [
+        { id: 'oomOpenApiKeyDebug', ramMB: 2048, en: 'OOM & Open OTLP + Hardcoded API Key + Detailed Debug', zh: 'OOM 宕机 + 公网 OTLP + 硬编码 Key + Detailed Debug', content: 'receivers:\n  otlp:\n    protocols:\n      grpc:\n        endpoint: "0.0.0.0:4317"\n      http:\n        endpoint: "0.0.0.0:4318"\n        cors:\n          allowed_origins: ["*"]\nexporters:\n  otlp/datadog:\n    endpoint: "trace-intake.datadoghq.com:4317"\n    compression: none\n    tls:\n      insecure: true\n    headers:\n      DD-API-KEY: "dd-live-hardcoded-secret-key-99999"\n  debug:\n    verbosity: detailed\nservice:\n  telemetry:\n    metrics:\n      address: "0.0.0.0:8888"\n  pipelines:\n    traces:\n      receivers: [otlp]\n      processors: []\n      exporters: [otlp/datadog, debug]' },
+        { id: 'brokenRefWrongBatch', ramMB: 2048, en: 'Broken Pipeline Ref + Wrong Batch Order + Uncompressed', zh: '管道断链崩溃 + Batch 顺序反模式 + 无压缩', content: 'extensions:\n  health_check:\n    endpoint: "127.0.0.1:13133"\n  unused_ext: {}\nreceivers:\n  otlp:\n    protocols:\n      grpc:\n        endpoint: "127.0.0.1:4317"\nprocessors:\n  memory_limiter:\n    check_interval: 1s\n    limit_mib: 1900\n    spike_limit_mib: 400\n  batch:\n    send_batch_size: 4096\n  redaction:\n    allow_all_keys: false\n  tail_sampling:\n    decision_wait: 10s\n  resourcedetection:\n    detectors: [env]\nexporters:\n  otlp/prod:\n    endpoint: "gateway.internal:4317"\n    tls:\n      insecure: false\n      insecure_skip_verify: true\n    sending_queue:\n      enabled: true\n      queue_size: 50000\n    retry_on_failure:\n      enabled: false\nservice:\n  extensions: [health_check]\n  telemetry:\n    logs: { level: info, encoding: json }\n    metrics: { address: "127.0.0.1:8888" }\n  pipelines:\n    traces:\n      receivers: [otlp]\n      processors: [batch, memory_limiter, resourcedetection, redaction, tail_sampling]\n      exporters: [otlp/prod, ghost_exporter_missing]' },
+        { id: 'billingBombPublicPprof', ramMB: 1024, en: 'No Sampling Billing Bomb + Public pprof', zh: '100% 全量写入账单炸弹 + 公网 pprof 泄露', content: 'extensions:\n  health_check:\n    endpoint: "127.0.0.1:13133"\n  pprof:\n    endpoint: "0.0.0.0:1777"\nreceivers:\n  otlp:\n    protocols:\n      grpc:\n        endpoint: "127.0.0.1:4317"\nprocessors:\n  memory_limiter:\n    check_interval: 1s\n    limit_mib: 768\n    spike_limit_mib: 150\n  resourcedetection:\n    detectors: [env]\n  batch:\n    send_batch_size: 2048\n    send_batch_max_size: 4096\nexporters:\n  otlp/cloud:\n    endpoint: "ingest.grafana.net:4317"\n    compression: zstd\n    tls: { insecure: false, insecure_skip_verify: false }\n    headers:\n      Authorization: "Bearer ${env:GRAFANA_TOKEN}"\n    sending_queue: { enabled: true, queue_size: 4000 }\n    retry_on_failure: { enabled: true }\nservice:\n  extensions: [health_check, pprof]\n  telemetry:\n    logs: { level: warn, encoding: json }\n    metrics: { address: "127.0.0.1:8888" }\n  pipelines:\n    traces:\n      receivers: [otlp]\n      processors: [memory_limiter, resourcedetection, batch]\n      exporters: [otlp/cloud]' },
+        { id: 'hardenedProd2GB', ramMB: 2048, en: 'Hardened Production OTel Collector (2GB RAM)', zh: 'Grade A+ 生产级加固 OTel Collector（2GB RAM）', content: genTuned({ ramMB: 2048, env: 'prod', samplingPct: 10 }) },
+      ];
+
+      let lang = 'en', lastRes = null, lastYaml = '';
+      const el = (id) => document.getElementById(id);
+      const toast = (m) => { el('toast').textContent = m; setTimeout(() => { if (el('toast').textContent === m) el('toast').textContent = ''; }, 2200); };
+      const copyStr = (t) => { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(() => toast(lang === 'zh' ? '已复制！' : 'Copied!')).catch(() => {}); };
+
+      function renderOtelSvg(res) {
+        const m = res.mem;
+        const barW = 350, scale = Math.max(m.ramMB, m.limitMib + m.spikeMib, 1);
+        const limW = m.limitMib ? Math.max(4, Math.round((m.limitMib / scale) * barW)) : barW;
+        const spW = m.spikeMib ? Math.max(3, Math.round((m.spikeMib / scale) * barW)) : 0;
+        const capX = Math.round((m.maxAllowed / scale) * barW);
+        const memDanger = !m.limitMib || m.limitMib > m.maxAllowed;
+        const memCol = memDanger ? '#ef4444' : '#22c55e';
+        const firstPipe = res.topoPipes[0];
+        const rTxt = firstPipe ? (firstPipe.receivers.join(', ') || 'none') : 'none';
+        const pTxt = firstPipe ? (firstPipe.processors.join(' → ') || 'EMPTY!') : 'none';
+        const eTxt = firstPipe ? (firstPipe.exporters.join(', ') || 'none') : 'none';
+        const esc = (s) => String(s).replace(/</g, '&lt;').slice(0, 44);
+
+        el('svgOtelChart').innerHTML =
+          '<svg viewBox="0 0 480 116" width="100%" height="116" role="img" aria-label="OTel Pipeline Topology and Memory Budget Chart">' +
+          '<text x="6" y="15" fill="currentColor" font-size="11.5" font-weight="700">' + (lang === 'zh' ? '管道拓扑（首条 Pipeline）' : 'Pipeline Topology') + (firstPipe ? ' · ' + esc(firstPipe.name) : '') + '</text>' +
+          '<rect x="6" y="23" width="96" height="24" rx="6" fill="#38bdf8" opacity="0.22" stroke="#38bdf8"/>' +
+          '<text x="54" y="39" text-anchor="middle" fill="currentColor" font-size="10" font-weight="700">' + esc(rTxt) + '</text>' +
+          '<text x="108" y="39" fill="currentColor" font-size="12">→</text>' +
+          '<rect x="122" y="23" width="234" height="24" rx="6" fill="#8b5cf6" opacity="0.22" stroke="#8b5cf6"/>' +
+          '<text x="239" y="39" text-anchor="middle" fill="currentColor" font-size="9.5" font-weight="700">' + esc(pTxt) + '</text>' +
+          '<text x="362" y="39" fill="currentColor" font-size="12">→</text>' +
+          '<rect x="376" y="23" width="98" height="24" rx="6" fill="#22c55e" opacity="0.22" stroke="#22c55e"/>' +
+          '<text x="425" y="39" text-anchor="middle" fill="currentColor" font-size="10" font-weight="700">' + esc(eTxt) + '</text>' +
+          '<text x="6" y="68" fill="currentColor" font-size="11.5" font-weight="700">' + (lang === 'zh' ? 'Memory Limiter 85% OOM 红线' : 'Memory Limiter vs 85% Container RAM Redline') + '</text>' +
+          '<text x="474" y="68" text-anchor="end" fill="' + memCol + '" font-size="11.5" font-weight="800">' + (m.limitMib ? m.limitMib + ' / ' + m.ramMB + ' MiB (' + m.pct + '%)' : 'UNBOUNDED!') + '</text>' +
+          '<rect x="6" y="76" width="' + barW + '" height="16" rx="4" fill="#2a375c" opacity="0.5"/>' +
+          '<rect x="6" y="76" width="' + Math.min(barW, limW) + '" height="16" rx="4" fill="' + memCol + '"/>' +
+          (spW ? '<rect x="' + (6 + Math.min(barW, limW)) + '" y="76" width="' + Math.max(0, Math.min(barW - limW, spW)) + '" height="16" rx="3" fill="#f59e0b"/>' : '') +
+          '<line x1="' + (6 + capX) + '" y1="72" x2="' + (6 + capX) + '" y2="96" stroke="#ef4444" stroke-width="2" stroke-dasharray="3,2"/>' +
+          '<text x="' + (6 + capX) + '" y="109" text-anchor="middle" fill="#ef4444" font-size="9.5" font-weight="700">85% OOM</text>' +
+          '<text x="6" y="109" fill="currentColor" font-size="9.5" opacity="0.8">spike_limit_mib=' + m.spikeMib + ' MiB</text>' +
+          '</svg>';
+      }
+
+      function runAll() {
+        const ramMB = Number(el('ramSelect').value) || 2048;
+        lastYaml = genTuned({ ramMB, env: el('envSelect').value, samplingPct: Number(el('sampSelect').value) || 10 });
+        el('tuneOutput').textContent = lastYaml;
+
+        const res = audit(el('otelInput').value, ramMB);
+        lastRes = res;
+        el('pipeBadge').textContent = 'Pipelines: ' + res.topoPipes.length;
+        const b = el('gradeBadge');
+        b.textContent = res.grade;
+        b.className = 'grade-badge grade-' + res.grade.replace('+', 'plus');
+        el('scoreText').textContent = (lang === 'zh' ? '可靠性与控费评分：' : 'Reliability & Cost Score: ') + res.score + ' / 100';
+        el('countsRow').innerHTML =
+          '<span class="chip chip-critical">' + res.counts.critical + ' Critical</span>' +
+          '<span class="chip chip-high">' + res.counts.high + ' High</span>' +
+          '<span class="chip chip-medium">' + res.counts.medium + ' Medium</span>';
+        renderOtelSvg(res);
+
+        const list = el('findingsList');
+        if (!res.findings.length) {
+          list.innerHTML = '<div class="finding sev-ok"><span class="chip chip-ok">PASS</span><strong>' + (lang === 'zh' ? '全部 18 条 OpenTelemetry Collector OOM、管道、PII 与控费规则全部通过！' : 'All 18 OpenTelemetry Collector OOM, pipeline, PII & cost rules passed!') + '</strong></div>';
+        } else {
+          list.innerHTML = res.findings.map((f) =>
+            '<div class="finding sev-' + f.severity + '">' +
+            '<div><span class="chip chip-' + f.severity + '">' + f.severity.toUpperCase() + '</span><strong>' + f.id + '</strong> · <code>' + String(f.target).replace(/</g, '&lt;') + '</code> (line ' + f.line + ')</div>' +
+            '<div class="finding-msg">' + f.message.replace(/</g, '&lt;') + '</div>' +
+            '<div class="finding-fix">Fix: ' + f.fix.replace(/</g, '&lt;') + '</div></div>'
+          ).join('');
+        }
+      }
+
+      function renderPresets() {
+        el('presetsBar').innerHTML = '';
+        for (const pr of PRESETS) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = lang === 'zh' ? pr.zh : pr.en;
+          btn.onclick = () => { el('ramSelect').value = String(pr.ramMB); el('otelInput').value = pr.content; runAll(); };
+          el('presetsBar').appendChild(btn);
+        }
+      }
+
+      function applyI18n() {
+        const zh = lang === 'zh';
+        el('subtitleText').textContent = zh
+          ? '零上传 OpenTelemetry Collector 管道拓扑、内存防 OOM、PII 脱敏与遥测账单控费审计台'
+          : 'Zero-Upload OpenTelemetry Collector Pipeline Topology, Memory OOM, PII Redaction & Cost Auditor';
+        el('privacyPill').textContent = zh ? '100% 本地离线 · 管道拓扑与控费' : '100% Offline · Pipeline Topology & FinOps';
+        el('lblRam').textContent = zh ? '容器内存上限 RAM (MiB)' : 'Container RAM Limit (MiB)';
+        el('lblEnv').textContent = zh ? '部署环境' : 'Environment';
+        el('lblSamp').textContent = zh ? '尾部采样基线 (%)' : 'Baseline Tail Sampling (%)';
+        el('inputHeading').textContent = zh ? '粘贴 otel-collector-config.yaml' : 'otel-collector-config.yaml Input';
+        el('auditHeading').textContent = zh ? '可靠性评分、管道拓扑与内存预算' : 'Reliability Score, Pipeline Topology & Memory Budget';
+        el('tuneHeading').textContent = zh ? '容器规模感知 Grade A+ 加固配置生成器' : 'Container-Aware Grade A+ Hardened OTel Collector Generator';
+        el('auditBtn').textContent = zh ? '运行 18 条审计规则' : 'Run 18 OTelGuard Rules';
+        el('copyMdBtn').textContent = zh ? '复制 Markdown 报告' : 'Copy Markdown Report';
+        el('copyJsonBtn').textContent = zh ? '复制 JSON' : 'Copy JSON';
+        el('copyTuneBtn').textContent = zh ? '复制加固 YAML' : 'Copy Hardened YAML';
+        el('loadTuneBtn').textContent = zh ? '一键审计此配置' : 'Audit This Config';
+        renderPresets();
+        runAll();
+      }
+
+      el('langBtn').onclick = () => { lang = lang === 'en' ? 'zh' : 'en'; applyI18n(); };
+      el('themeBtn').onclick = () => {
+        const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        el('themeBtn').textContent = next === 'dark' ? 'Light Mode' : 'Dark Mode';
+      };
+      ['ramSelect', 'envSelect', 'sampSelect', 'otelInput'].forEach((id) => el(id).addEventListener('input', runAll));
+      el('auditBtn').onclick = runAll;
+      el('copyTuneBtn').onclick = () => copyStr(lastYaml);
+      el('loadTuneBtn').onclick = () => { el('otelInput').value = lastYaml; runAll(); };
+      el('copyJsonBtn').onclick = () => { if (lastRes) copyStr(JSON.stringify(lastRes, null, 2)); };
+      el('copyMdBtn').onclick = () => {
+        if (!lastRes) return;
+        const lines = [
+          '## OTelGuard Audit Report',
+          '- **Grade:** ' + lastRes.grade + ' (' + lastRes.score + '/100)',
+          '- **Memory Ledger:** limit_mib=' + lastRes.mem.limitMib + ' MiB / ' + lastRes.mem.ramMB + ' MiB (' + lastRes.mem.pct + '%)',
+          '',
+          ...lastRes.findings.map((f) => '- **[' + f.severity.toUpperCase() + '] ' + f.id + '** (line ' + f.line + '): ' + f.message + ' -> `' + f.fix + '`'),
+        ];
+        copyStr(lines.join('\n'));
+      };
+
+      el('otelInput').value = PRESETS[0].content;
+      applyI18n();
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,35 @@
+{
+  "name": "otelguard",
+  "version": "1.0.0",
+  "description": "Zero-dependency OpenTelemetry Collector (otel-collector-config.yaml) pipeline topology, memory OOM, PII redaction & telemetry cost auditor",
+  "type": "module",
+  "bin": {
+    "otelguard": "./bin/otelguard.mjs"
+  },
+  "exports": {
+    ".": "./src/analyzer.mjs",
+    "./parser": "./src/parser.mjs",
+    "./tuner": "./src/tuner.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "demo": "node bin/otelguard.mjs demo"
+  },
+  "keywords": [
+    "opentelemetry",
+    "otel-collector",
+    "observability",
+    "sre",
+    "oom",
+    "pii-redaction",
+    "tail-sampling",
+    "finops",
+    "security",
+    "auditor"
+  ],
+  "author": "zoupeng-ai",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
